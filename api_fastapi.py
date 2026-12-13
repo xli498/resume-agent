@@ -38,6 +38,8 @@ import agent_dig
 import store
 from claim_ledger import build_interview_defense
 from pdf_export import render_pdf
+from fastapi.responses import HTMLResponse
+from resume_ui import page
 from web_app import (
     TASKS,
     TASKS_LOCK,
@@ -94,6 +96,13 @@ def _get_task(task_id: str) -> dict | None:
     with TASKS_LOCK:
         _prune_tasks_locked()
         return TASKS.get(task_id)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/resume", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/resume/", response_class=HTMLResponse, include_in_schema=False)
+def workbench() -> str:
+    return page(persistent=True)
 
 
 @app.get("/api/health")
