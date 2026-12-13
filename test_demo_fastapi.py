@@ -134,11 +134,6 @@ class DemoFastAPITests(unittest.TestCase):
         self.assertEqual(self._post("/api/generate", {"task_id": self.task_id})[0], 200)
         self.assertEqual(self._post("/api/generate", {"task_id": self.task_id})[0], 409)
 
-    @unittest.skipUnless(
-        __import__("pathlib").Path("/opt/demo/resume/fonts").is_dir(),
-        "PDF 渲染依赖字体目录 /opt/demo/resume/fonts（未补齐时跳过；"
-        "补齐办法见 scripts/setup_local_fonts.py）",
-    )
     def test_pdf_after_generate(self):
         self._post("/api/generate", {"task_id": self.task_id})
         response = self.client.get(f"/api/pdf?task_id={self.task_id}")

@@ -1,12 +1,8 @@
 # Resume Agent
 
-<p align="center">
-  <a href="docs/demo-20s.mp4">
-    <img src="docs/demo-preview.gif" alt="点击观看 20 秒演示视频" width="640">
-  </a>
-</p>
+![简历工作台，左侧输入基础简历，右侧对照岗位描述](docs/workbench.png)
 
-<p align="center">🎬 <a href="docs/demo-20s.mp4"><b>观看 20 秒演示视频</b></a> ｜ 金融 AI 落地：证据感知的简历 Agent，金融岗位模式一键生成定向简历</p>
+[原版演示视频（20 秒）](docs/demo-20s.mp4) · [启动工作台](#本地工作台)
 
 一个以真实性门禁为核心的简历与岗位匹配 Agent：读取候选人简历和岗位 JD，生成匹配分析、定向简历草稿、证据映射报告，并可选渲染带照片的简历图片。
 
@@ -49,16 +45,17 @@ pip install -r requirements.txt
 python3 main.py --resume examples/resume.txt --jd examples/jd.txt --mock-llm
 ```
 
-### 本地 MVP 工作台
+### 本地工作台
 
-不想记命令行参数时，可以启动本地 Web 工作台。它把一次岗位定向流程串起来：粘贴简历和 JD → 查看事实账本与待确认项 → 确认后生成可信定向简历 → 下载 Markdown。服务强制绑定回环地址，材料只在当前本机进程内处理；页面使用本地规则工作流，不会自动调用第三方模型。
+运行 `python3 web_app.py`，在浏览器打开 <http://127.0.0.1:8765/>。首次使用可以点「填入示例」，用虚构经历走完整个流程。
 
-```bash
-python3 web_app.py
-# 浏览器打开 http://127.0.0.1:8765
-```
+1. **填写材料**。粘贴简历和岗位描述，或拖入 UTF-8 的 TXT、Markdown 文件（每份最多 800 KB）。金融词典默认自动识别，也可手动打开。
+2. **核对事实**。展开岗位要求查看引用的原文，核对待确认问题、ATS 检查和面试追问。面试回答只补充面试材料，要写入简历请返回修改原文。加权覆盖率按提取到的要求逐项计算，强匹配和已满足的任选项计 1，部分匹配计 0.65，待补证据或弱匹配计 0.3，缺口计 0。
+3. **导出简历**。确认后可预览、复制正文、下载 Markdown 或中文 PDF。修改材料会使上一次结果失效，请先保存需要保留的内容。
 
-这是单用户本地 MVP，不是公网部署入口；程序会拒绝绑定 `0.0.0.0` 或其他非回环地址。任务状态暂存在内存中并受数量与有效期限制。PDF/PNG 交付包、DOCX/PDF 导入、真实模型确认流程和任务历史属于下一阶段。
+标准库工作台仅监听本机回环地址，使用本地规则，页面不加载第三方资源。任务暂存在服务进程内存中（最多 32 个，有效期 1 小时），刷新后需重新填写。FastAPI 演示版在其根路径提供相同界面，另有 SQLite 持久化，使用前请脱敏。
+
+### 命令行输出
 
 默认输出到 `output/sales/`。不加 `--mock-llm` 或 `--call-llm` 时，程序只运行本地规则分析，不联网，也不会生成 `llm-analysis.json` 和定向草稿。需要完整演示输出时使用 `--mock-llm`；ATS 版本：
 
@@ -226,18 +223,7 @@ risk_flags 结构化返回、连续分析→深挖不丢账本（均有测试覆
 返回 400 与明确错误信息，不入库、不生成 Claim；与 `agent_dig` 的 ignored
 语义不同（后者是“回答的 ID 未被本轮问出”，仍返回 200 明列）。
 
-注意：PDF 渲染硬编码字体目录 `/opt/demo/resume/fonts`（服务器部署路径），
-本分支不改 pdf_export.py，改在本机把字体补齐：`scripts/setup_local_fonts.py`
-从系统 Noto Sans CJK TTC 中精确提取 SC 面（排除 JP/KR/TC/HK 与 Mono 面），
-存为 `NotoSansSC-Regular.otf` 与 `NotoSansSC-Bold.otf`（render_pdf 走 buffer，
-不认扩展名）。本轮实测（适用范围：本机补齐字体后）：analyze→深挖→generate
-→`/api/pdf` GET 与 POST 均返回 200、Content-Type 为 application/pdf、单页、
-约 36KB，PyMuPDF 解析与 verify_pdf 均通过，7 个关键短语抽查全中、无替换字符。
-恢复办法：`/opt/demo` 不随仓库走、VM 换机后会丢，换机后重跑本脚本即可恢复
-（删字体目录→重跑脚本→`/api/pdf` 恢复 200，已实测）；另需 venv 内装 fonttools
-才走子集化路径（否则回退为全字体嵌入，约 34MB 且个别汉字可能出兼容字形变体，
-如“年”变体；子集化后提取干净，上述抽查全中）。线上服务在腾讯云服务器上，
-不在本机，本机补齐不影响线上。
+工作台的 PDF 优先使用 `/opt/demo/resume/fonts` 下的 Noto Sans SC。没有该目录时自动使用 PyMuPDF 内置中文字体，无需另外安装。需要指定字体时可参考 `scripts/setup_local_fonts.py`，可选安装 fonttools 做字体子集化。命令行交付包另用 ReportLab，需要系统中文字体。
 
 ## 许可证
 

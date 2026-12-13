@@ -89,6 +89,11 @@ def render_pdf(markdown_text: str, density: str = "compact") -> bytes:
             except Exception:
                 font_buffers[alias] = Path(path).read_bytes()
 
+    # Use the built-in CJK font when the optional server fonts are absent.
+    if not font_buffers:
+        font_buffers["sans"] = pymupdf.Font("china-s").buffer
+    fonts = {alias: pymupdf.Font(fontbuffer=buf) for alias, buf in font_buffers.items()}
+
     # 密度设置：compact 0.8 / spacious 1.2（学自 sadanandpai）
     factor = 0.8 if density == "compact" else 1.2
     doc = pymupdf.open()
@@ -109,15 +114,23 @@ def render_pdf(markdown_text: str, density: str = "compact") -> bytes:
         if cursor + extra < 842 - margin:
             return
         page = doc.new_page(width=595, height=842)
+        cursor = margin
         _register(page)
 
     def write(text: str, size: float, bold: bool = False, indent: float = 0.0,
               gap: float = 4.0, color: tuple[float, float, float] = (0.11, 0.13, 0.16)) -> None:
         nonlocal cursor
-        font = "sansb" if bold else "sans"
-        # 简单换行：按字符数估算（中文等宽近似）
-        chars_per_line = max(20, int(max_width / (size * 0.95)))
-        chunks = [text[i:i + chars_per_line] for i in range(0, len(text), chars_per_line)] or [""]
+        font = "sansb" if bold and "sansb" in fonts else next(iter(fonts))
+        # Measure actual advances, including the indent for bullet lines.
+        width = 0.0
+        chunks = []
+        start = 0
+        for i, advance in enumerate(fonts[font].char_lengths(text, fontsize=size)):
+            if width + advance > max_width - indent - 2 and i > start:
+                chunks.append(text[start:i])
+                start, width = i, 0.0
+            width += advance
+        chunks.append(text[start:])
         for chunk in chunks:
             ensure(size * 1.6)
             page.insert_text((margin + indent, cursor), chunk,
@@ -132,17 +145,17 @@ def render_pdf(markdown_text: str, density: str = "compact") -> bytes:
             write(text, 20, bold=True, gap=6)
         elif kind == "h2":
             cursor += 6
-            write(text, 13, bold=True, gap=4, color=(0.09, 0.36, 1.0))
+            write(text, 13, bold=True, gap=4, color=(0.07, 0.31, 0.24))
             # 标题下划线
             ensure(2)
             page.draw_line((margin, cursor), (595 - margin, cursor),
-                           color=(0.09, 0.36, 1.0), width=1.2)
+                           color=(0.07, 0.31, 0.24), width=1.2)
             cursor += 8
         elif kind == "bullet":
             write("•  " + text, 10.5, indent=12, gap=2)
         else:
             write(text, 10.5, gap=3)
 
-    out = doc.tobytes()
+    out = doc.tobytes(garbage=3, deflate=True)
     doc.close()
     return bytes(out)

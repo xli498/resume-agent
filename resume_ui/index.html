@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resume Agent · 简历工作台</title>
+<!--STYLE-->
+</head>
+<body>
+<header><div class="wrap nav">
+  <div class="brand"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <rect width="36" height="36" rx="11" fill="var(--action)"/><path d="M7 14L29 7l-7 22-5-10z" fill="var(--onAction)"/><path d="M17 19L29 7l-15 10" fill="#76bb94"/>
+  </svg>Resume Agent</div>
+  <nav aria-label="制作步骤">
+    <button data-step="0" aria-current="step"><span>1</span>填写材料</button><i></i>
+    <button data-step="1" disabled><span>2</span>核对事实</button><i></i>
+    <button data-step="2" disabled><span>3</span>导出简历</button>
+  </nav>
+  <div class="tools">
+    <button id="help" aria-label="使用指南"><i data-icon="help"></i><span>使用指南</span></button>
+    <button id="theme" aria-label="切换深色模式"><i data-icon="moon"></i></button>
+  </div>
+</div></header>
+<main class="wrap">
+  <section id="inputCard">
+    <div class="hero">
+      <!--ART-->
+      <div class="intro">
+        <h1 tabindex="-1">让经历<span>对准岗位</span></h1>
+        <p>对照岗位要求，找出简历里有说服力的经历。</p>
+        <button id="sample" class="subtle"><i data-icon="spark"></i>填入示例</button>
+      </div>
+    </div>
+    <form id="materials">
+      <div class="split">
+        <section class="editor card">
+          <div class="heading"><label for="resume"><i data-icon="file"></i>基础简历</label>
+            <button type="button" data-import="resume"><i data-icon="up"></i>导入文本</button>
+          </div>
+          <textarea id="resume" placeholder="粘贴你的简历，保留教育背景、工作经历、项目经历等小标题…" spellcheck="false"></textarea>
+          <div class="foot"><span id="resumeCount">0 字</span><button type="button" data-clear="resume" hidden>清空</button></div>
+        </section>
+        <section class="editor card">
+          <div class="heading"><label for="jd"><i data-icon="job"></i>岗位描述 <small>JD</small></label>
+            <button type="button" data-import="jd"><i data-icon="up"></i>导入文本</button>
+          </div>
+          <textarea id="jd" placeholder="粘贴招聘信息中的岗位职责、任职要求和加分项…" spellcheck="false"></textarea>
+          <div class="foot"><span id="jdCount">0 字</span><button type="button" data-clear="jd" hidden>清空</button></div>
+        </section>
+      </div>
+      <div class="bar card">
+        <label class="direction" for="title"><i data-icon="target"></i>求职方向</label>
+        <input type="text" id="title" placeholder="选填，例如数据分析师" maxlength="100">
+        <label class="finance"><input type="checkbox" id="finance" role="switch"><span>金融岗位模式<small>默认根据岗位自动识别</small></span></label>
+        <button id="analyze" class="primary">开始分析<i data-icon="arrow"></i></button>
+      </div>
+    </form>
+    <input type="file" id="upload" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden>
+    <p class="privacy"><i data-icon="lock"></i>{{privacy}}</p>
+  </section>
+  <section id="analysisCard" hidden>
+    <div class="pageTitle"><div><h1 tabindex="-1">核对匹配依据</h1><p id="summary"></p></div><button class="outline" data-back="0"><i data-icon="edit"></i>修改材料</button></div>
+    <div id="metrics" class="card"></div>
+    <div class="review">
+      <div class="card panel">
+        <div id="tabs" aria-label="分析内容" role="group">
+          <button data-panel="matches" aria-pressed="true">岗位匹配</button>
+          <button data-panel="facts">事实账本</button>
+          <button data-panel="ats">ATS 检查</button>
+          <button data-panel="practice">面试准备</button>
+        </div>
+        <div id="matches"></div><div id="facts" hidden></div><div id="ats" hidden></div>
+        <div id="practice" hidden>
+          <h3>深挖经历</h3>
+          <p>回答仅用于补充面试追问。要写进简历，请先返回修改原文。</p>
+          <div id="dig"></div><button id="submitDig" class="outline">提交深挖回答</button>
+          <h3>面试追问</h3><div id="defense"></div>
+        </div>
+      </div>
+      <aside class="card panel"><h2><i data-icon="check"></i>待确认问题</h2><div id="questions"></div>
+        <p>未证实的要求不会自动写入简历。请先核对原文、日期、数字和职责。</p>
+        <button id="generate" class="primary">确认事实并生成<i data-icon="arrow"></i></button>
+      </aside>
+    </div>
+  </section>
+  <section id="resultCard" hidden>
+    <div class="pageTitle"><div><h1 tabindex="-1">你的定向简历</h1><p>投递前，最后核对一次联系方式和经历。</p></div><button class="outline" data-back="1">查看分析</button></div>
+    <div class="review">
+      <article id="result" class="card"></article>
+      <aside class="card panel"><h2>导出简历</h2><p>PDF 适合直接投递，Markdown 方便继续编辑。</p>
+        <button class="primary" id="downloadPdf"><i data-icon="down"></i>下载 PDF</button>
+        <button class="outline" id="download"><i data-icon="down"></i>下载 Markdown</button>
+        <button class="outline" id="copy"><i data-icon="copy"></i>复制正文</button>
+        <button id="restart">重新开始</button>
+      </aside>
+    </div>
+  </section>
+  <div id="status" role="status" aria-live="polite" hidden></div>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <form method="dialog"><button aria-label="关闭"><i data-icon="close"></i></button></form>
+  <h2 id="guideTitle">使用指南</h2>
+  <h3>1　准备材料</h3>
+  <p>粘贴简历与岗位描述，也可以导入或拖入 UTF-8 编码的 TXT、Markdown 文件，每份最多 800 KB。没有材料时可以先试试示例。</p>
+  <p>求职方向会显示在简历顶部。金融岗位默认自动识别，打开开关可以强制启用金融词典。</p>
+  <h3>2　核对事实</h3>
+  <p>在岗位匹配中展开要求，查看依据。覆盖率按匹配程度加权，ATS 评分提示格式问题，两者都不代表录用概率。面试准备中的回答不会自动改写简历。</p>
+  <h3>3　确认并导出</h3>
+  <p>核对后下载 PDF 或 Markdown。原始材料修改后需要重新分析。{{privacy}}</p>
+</dialog>
+<!--SCRIPT-->
+</body>
+</html>

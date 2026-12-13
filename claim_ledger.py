@@ -29,6 +29,22 @@ STRONG_WORDS = ["0到1", "0→1", "首个", "首次", "第一", "从无到有", 
 NUMBER_RE = re.compile(r"(?<!\d)\d+(?:\.\d+)?(?:%|万|亿|年|个月|天|家|人|个|次|倍)?")
 
 
+# Keep all numbers for provenance checks. Only exclude contact/date tokens
+# when deciding which claims merit a quantitative interview question.
+_NON_METRIC = re.compile(
+    r"[\w.+-]+@[\w.-]+|(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)"
+    r"|(?<!\d)(?:19|20)\d{2}(?:[./-]\d{1,2}(?:[./-]\d{1,2})?|年(?:\d{1,2}月(?:\d{1,2}日)?)?)(?!\d)"
+)
+
+
+def _metrics(claim: dict) -> list[str]:
+    text = claim.get("text", "")
+    cleaned = _NON_METRIC.sub(" ", text)
+    if cleaned == text:
+        return claim.get("numbers", [])
+    return [n for n in NUMBER_RE.findall(cleaned) if n in claim.get("numbers", [])]
+
+
 def role_level_of(text: str) -> tuple[int, list[str]]:
     """返回文本中出现的最高角色等级及命中的角色词。"""
     found = [word for word in ROLE_LEVELS if word in text]
@@ -127,9 +143,10 @@ def claim_risk_flags(claim: dict) -> list[str]:
     """风险标记（学自 RISK_FLAGS）：缺基线、缺口径等。"""
     flags: list[str] = []
     text = claim.get("text", "")
-    if any(w in text for w in IMPROVE_WORDS) and not claim.get("numbers"):
+    metrics = _metrics(claim)
+    if any(w in text for w in IMPROVE_WORDS) and not metrics:
         flags.append("missing_baseline")  # 有提升无数字：缺基线
-    if claim.get("numbers") and "时间" not in text and not _is_year(claim["numbers"][0]):
+    if metrics and "时间" not in text and not _is_year(metrics[0]):
         flags.append("missing_time_window")  # 有数字无时间窗
     if claim.get("role_level", 0) >= 4:
         flags.append("strong_role_term")  # 强角色词
@@ -161,7 +178,7 @@ def build_dig_questions(claims: list[dict], max_q: int = 3) -> list[dict]:
     """
     def priority(claim: dict) -> int:
         score = 0
-        if claim.get("numbers"):
+        if _metrics(claim):
             score += 3
         if claim.get("role_level", 0) >= 3:
             score += 2
@@ -177,7 +194,7 @@ def build_dig_questions(claims: list[dict], max_q: int = 3) -> list[dict]:
             break
         text = claim.get("text", "")
         hint = text[:24]
-        has_metric = bool(claim.get("numbers"))
+        has_metric = bool(_metrics(claim))
         high_role = claim.get("role_level", 0) >= 3
         has_method = any(w in text for w in METHOD_WORDS)
         for dim, cond, template in DIG_TEMPLATES:
@@ -241,7 +258,10 @@ def validate_defense_coverage(defense: list[dict], claims: list[dict]) -> list[s
         covered.add(item.get("claim_id", ""))
     for claim in claims:
         is_risky = (
-            bool(claim.get("numbers"))
+            bool(_metrics(claim))
+            # Explicit year-only annotations still participate in the optional
+            # challenge round even though they are not statistical questions.
+            or any(_is_year(n) for n in claim.get("numbers", []))
             or claim.get("role_level", 0) >= 4
             or bool(claim.get("strong_words"))
         )
@@ -260,8 +280,8 @@ MATCH_FACTORS = {"strong": 1.0, "medium": 0.65, "weak": 0.30, "gap": 0.0}
 
 def classify_match_type(item: dict) -> str:
     """给匹配项打匹配类型标签。"""
-    level = item.get("level", "")
-    evidence = item.get("evidence_ids") or []
+    level = item.get("match_level", item.get("level", ""))
+    evidence = item.get("evidence_ids") or item.get("semantic_evidence_ids") or []
     if level == "缺口" or not evidence:
         return "none"
     if level == "较强匹配":
@@ -272,11 +292,12 @@ def classify_match_type(item: dict) -> str:
 
 def match_coverage(matrix: list[dict]) -> dict:
     """加权覆盖率：strong=1.0, medium=0.65, weak=0.30, gap=0。"""
-    level_map = {"较强匹配": "strong", "待补证据": "weak", "缺口": "gap"}
+    level_map = {"较强匹配": "strong", "OR组已满足": "strong", "部分匹配": "medium",
+                 "待补证据": "weak", "弱匹配": "weak", "缺口": "gap"}
     total = 0.0
     counts: dict[str, int] = {"strong": 0, "medium": 0, "weak": 0, "gap": 0}
     for item in matrix:
-        lv = level_map.get(item.get("level", ""), "gap")
+        lv = level_map.get(item.get("match_level", item.get("level", "")), "gap")
         total += MATCH_FACTORS[lv]
         counts[lv] += 1
         item["match_type"] = classify_match_type(item)
@@ -293,7 +314,7 @@ def build_interview_defense(claims: list[dict]) -> list[dict]:
     defense: list[dict] = []
     for claim in claims:
         questions: list[dict] = []
-        for number in claim["numbers"]:
+        for number in _metrics(claim):
             if _is_year(number):
                 continue
             questions.append({

@@ -29,4 +29,9 @@ Issues = "https://github.com/xli498/resume-agent/issues"
 langgraph = ["langgraph>=0.6,<1.0"]
 
 [tool.setuptools]
-py-modules = ["main", "workflow", "llm_client", "delivery", "web_app"]
+py-modules = ["main", "workflow", "llm_client", "delivery", "web_app",
+              "ats_check", "claim_ledger", "finance_keywords", "pdf_export"]
+packages = ["resume_ui"]
+
+[tool.setuptools.package-data]
+resume_ui = ["*.html", "*.css", "*.js", "*.svg"]

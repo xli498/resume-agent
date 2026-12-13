@@ -548,6 +548,9 @@ def build_match_matrix(resume_text: str, jd_text: str = "", finance_mode: bool =
     requirements = []
     seen = set()
     fact_ledger = build_fact_ledger(resume_text)
+    # A desired role is not proof that the candidate has held it.
+    fact_ledger = [f for f in fact_ledger if f["section"] != "求职意向"]
+    evidence_text = "\n".join(f["text"] for f in fact_ledger)
     evidenced_education, evidenced_education_level, education_evidence_ids = _education_from_facts(fact_ledger)
     evidenced_age, age_evidence_ids = _age_from_facts(fact_ledger)
     for line in jd_lines:
@@ -570,7 +573,7 @@ def build_match_matrix(resume_text: str, jd_text: str = "", finance_mode: bool =
             seen.add(requirement)
             clause = _clause_for_requirement(line, requirement)
             item_keywords = [requirement] if requirement != line[:80] else []
-            matches = match_keywords(resume_text, item_keywords)
+            matches = match_keywords(evidence_text, item_keywords)
             evidence_ids, semantic_evidence_ids, semantic_hits = _evidence_for_requirement(fact_ledger, requirement, finance_mode=finance_mode)
             exact_hit = any(matches.values())
             level = "较强匹配" if exact_hit else "待补证据" if semantic_evidence_ids else "缺口"
