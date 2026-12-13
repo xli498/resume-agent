@@ -1314,12 +1314,15 @@ def render_resume_image(
         # Leave a small deterministic cushion for font-side-bearing and
         # rounding differences across Pillow/font implementations.
         for row in wrap(text, font, W - 2 * margin - 8):
-            bbox = draw.textbbox((margin, y), row, font=font)
+            # Align the ink, accounting for glyphs with a negative left bearing.
+            left = draw.textbbox((0, 0), row, font=font)[0]
+            x = margin - min(0, left)
+            bbox = draw.textbbox((x, y), row, font=font)
             if intersects(bbox, photo_rect):
                 raise ValueError("照片与正文文字区域重叠")
             if bbox[0] < margin or bbox[2] > W - margin:
                 raise ValueError("正文文字超出左右边界")
-            draw.text((margin, y), row, font=font, fill=ink)
+            draw.text((x, y), row, font=font, fill=ink)
             y += leading
         return y
 

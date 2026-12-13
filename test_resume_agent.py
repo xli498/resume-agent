@@ -70,6 +70,23 @@ class ResumeAgentTests(unittest.TestCase):
                     patch.object(delivery.subprocess, "run", return_value=SimpleNamespace(stdout=str(candidate))):
                 self.assertEqual(delivery._image_font_path(), str(candidate))
 
+    def test_fontconfig_skips_web_fonts_for_delivery(self):
+        from types import SimpleNamespace
+        import delivery
+
+        with tempfile.TemporaryDirectory() as directory:
+            web = Path(directory) / "web.woff2"
+            cjk = Path(directory) / "cjk.ttc"
+            web.touch()
+            cjk.touch()
+            with patch.object(delivery, "_font_candidates", return_value=(str(cjk),)), \
+                    patch.object(delivery.shutil, "which", return_value="fc-match"), \
+                    patch.object(delivery.subprocess, "run", return_value=SimpleNamespace(stdout=str(web))):
+                self.assertEqual(delivery._image_font_path(), str(cjk))
+                with patch.object(delivery, "_font_candidates", return_value=()):
+                    with self.assertRaisesRegex(RuntimeError, "中文字体"):
+                        delivery._pdf_font_path()
+
     def test_fsync_directory_is_best_effort_on_windows(self):
         from delivery import _fsync_directory
         with tempfile.TemporaryDirectory() as directory:
