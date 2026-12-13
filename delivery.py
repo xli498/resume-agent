@@ -175,6 +175,22 @@ def _font_candidates(*, bold: bool = False) -> tuple[str, ...]:
     return tuple(candidates)
 
 
+def _matched_font(*, bold: bool, image: bool = False) -> str | None:
+    """Ask for Chinese coverage and ignore browser fonts returned as fallbacks."""
+    if not shutil.which("fc-match"):
+        return None
+    family = "HarmonyHeiTi:lang=zh-cn" + (":style=Bold" if bold else "")
+    matched = subprocess.run(
+        ["fc-match", "-f", "%{file}", family],
+        capture_output=True, text=True, check=False,
+    ).stdout.strip()
+    path = Path(matched)
+    extensions = {".ttf", ".ttc", ".otf", ".otc"} if image else {".ttf", ".ttc"}
+    if path.suffix.lower() in extensions and path.is_file():
+        return matched
+    return None
+
+
 def _pdf_font_path(*, bold: bool = False) -> str:
     candidates = _font_candidates(bold=bold)
     # PDF text extraction depends on a real CJK font. Prefer explicit known
@@ -182,25 +198,17 @@ def _pdf_font_path(*, bold: bool = False) -> str:
     for candidate in candidates:
         if Path(candidate).is_file():
             return candidate
-    if shutil.which("fc-match"):
-        family = "HarmonyHeiTi:style=Bold" if bold else "HarmonyHeiTi"
-        matched = subprocess.run(["fc-match", "-f", "%{file}", family], capture_output=True, text=True, check=False).stdout.strip()
-        if matched and Path(matched).is_file():
-            return matched
-    raise RuntimeError("未找到可用于 PDF 的中文字体")
+    matched = _matched_font(bold=bold)
+    if matched:
+        return matched
+    raise RuntimeError("未找到可用于 PDF 的中文字体，请安装中文 TTF/TTC 字体（如 fonts-wqy-zenhei）")
 
 
 def _image_font_path(*, bold: bool = False) -> str:
     """Select the established image font while retaining a portable fallback."""
-    if os.name != "nt" and shutil.which("fc-match"):
-        family = "HarmonyHeiTi:style=Bold" if bold else "HarmonyHeiTi"
-        matched = subprocess.run(
-            ["fc-match", "-f", "%{file}", family],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout.strip()
-        if matched and Path(matched).is_file():
+    if os.name != "nt":
+        matched = _matched_font(bold=bold, image=True)
+        if matched:
             return matched
     return _pdf_font_path(bold=bold)
 
