@@ -45,6 +45,26 @@ from workflow import run_python_workflow, run_langgraph_workflow, build_langgrap
 
 
 class ResumeAgentTests(unittest.TestCase):
+    def test_export_without_installed_cjk_fonts(self):
+        import pymupdf
+        from PIL import ImageFont
+        from reportlab.pdfbase.ttfonts import TTFont
+        with patch.object(delivery_module, "_pdf_font_path", side_effect=RuntimeError), \
+             patch.object(delivery_module, "_image_font_path", side_effect=RuntimeError):
+            self.assertTrue(TTFont("Fallback", delivery_module._cjk_font()).face.charToGlyph[ord("中")])
+            font = ImageFont.truetype(delivery_module._cjk_font(image=True), 24)
+            self.assertTrue(font.getmask("中文").getbbox())
+            with TemporaryDirectory() as tmp:
+                target = Path(tmp) / "resume.pdf"
+                export_single_page_pdf("# 中文简历", target)
+                with pymupdf.open(target) as pdf:
+                    self.assertIn("中文简历", pdf[0].get_text())
+
+    def test_no_duplicate_header(self):
+        result = build_final_resume(resume_text="张三\n求职意向\n测试工程师\n工作经历\n软件测试", jd_text="要求细心")
+        self.assertEqual(result.count("张三"), 1)
+        self.assertEqual(result.count("测试工程师"), 1)
+
     def test_font_candidates_include_windows_font_directories(self):
         from delivery import _font_candidates
         candidates = [str(path).lower() for path in _font_candidates()]

@@ -182,18 +182,18 @@ python3 -m unittest -q
 | `POST /api/analyze` | 分析简历 + JD，建事实账本与 Claim Ledger（落盘会话 + 账本） |
 | `POST /api/dig` | 提交深挖回答，转新 Claim（落盘拷打记录）；question_id 不在任务问题池时返回 400 且不入库、不生成 Claim（问题池为空的任务提交任何 ID 也返回 400） |
 | `POST /api/generate` | 确认事实并生成（单次状态迁移，二次调用 409） |
-| `POST /api/pdf` / `GET /api/pdf?task_id=` | 导出 PDF（渲染依赖字体目录，本机用 `scripts/setup_local_fonts.py` 补齐，见下） |
+| `POST /api/pdf` / `GET /api/pdf?task_id=` | 导出 PDF（需先确认生成） |
 | `GET /api/tasks/{task_id}` | 查任务（不返回简历/JD 原文） |
 | `POST /api/agent_dig` | LangChain 多轮 Agent 拷打：Thought→Action→Observation，轮次日志可查；未匹配回答列入 ignored，停止原因见 stopped_reason（问题池每快照最多 max_q=3 个不同问题，max_rounds>3 也可能提前停止） |
 | `GET /api/store/{task_id}` | 查 SQLite 落盘的剥离视图：会话元数据 + claim_id + 结构化 risk_flags + 轮次元数据与计数（claim 全文与问答原文只存库内，接口不返回） |
 
-本地启动（venv 在 `~/workspace/venvs/demo-resume`，不往系统装包）：
+在仓库根目录启动可选的 FastAPI 演示（Windows 激活脚本为 `.venv\Scripts\activate`）：
 
 ```bash
-~/workspace/venvs/demo-resume/bin/python -m pip install "Pillow>=10,<12" "reportlab>=4,<5" "PyMuPDF>=1.24,<2" fonttools fastapi uvicorn httpx langchain-core
-cd ~/workspace/repos/resume-agent
-python3 scripts/setup_local_fonts.py  # 本机补齐 /opt/demo/resume/fonts（见下，VM 换机后重跑即可恢复）
-~/workspace/venvs/demo-resume/bin/python api_fastapi.py  # http://127.0.0.1:8771
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install . fonttools fastapi uvicorn httpx langchain-core
+python api_fastapi.py  # http://127.0.0.1:8771
 ```
 
 curl 示例（虚构数据）：
@@ -223,7 +223,7 @@ risk_flags 结构化返回、连续分析→深挖不丢账本（均有测试覆
 返回 400 与明确错误信息，不入库、不生成 Claim；与 `agent_dig` 的 ignored
 语义不同（后者是“回答的 ID 未被本轮问出”，仍返回 200 明列）。
 
-工作台的 PDF 优先使用 `/opt/demo/resume/fonts` 下的 Noto Sans SC。没有该目录时自动使用 PyMuPDF 内置中文字体，无需另外安装。需要指定字体时可参考 `scripts/setup_local_fonts.py`，可选安装 fonttools 做字体子集化。命令行交付包另用 ReportLab，需要系统中文字体。
+工作台的 PDF 优先使用 `/opt/demo/resume/fonts` 下的 Noto Sans SC。没有该目录时自动使用 PyMuPDF 内置中文字体，无需另外安装。需要指定字体时可参考 `scripts/setup_local_fonts.py`，可选安装 fonttools 做字体子集化。命令行 PDF 和照片版也会在缺少兼容的系统字体时自动回退至 PyMuPDF 内置中文字体。
 
 ## 许可证
 

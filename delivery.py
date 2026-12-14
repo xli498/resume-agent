@@ -1,6 +1,7 @@
 """同步生成 ATS Markdown、单页 A4 PDF、PNG 预览并执行最小交付 QA。"""
 from __future__ import annotations
 
+from io import BytesIO
 import hashlib
 import json
 import os
@@ -213,6 +214,23 @@ def _image_font_path(*, bold: bool = False) -> str:
     return _pdf_font_path(bold=bold)
 
 
+def _cjk_font(*, bold=False, image=False):
+    """Return a TrueType path or a fresh stream, including on minimal systems."""
+    import pymupdf
+    from reportlab.pdfbase.ttfonts import TTFont, TTFError
+
+    try:
+        path = (_image_font_path if image else _pdf_font_path)(bold=bold)
+        if image:
+            if pymupdf.Font(fontfile=path).has_glyph(ord("中")):
+                return path
+        elif TTFont("CoverageProbe", path).face.charToGlyph.get(ord("中")):
+            return path
+    except (OSError, RuntimeError, TTFError, ValueError):
+        pass
+    return BytesIO(pymupdf.Font("china-s").buffer)
+
+
 def _font_path(*, bold: bool = False) -> str:
     """Backward-compatible alias for PDF font selection."""
     return _pdf_font_path(bold=bold)
@@ -293,10 +311,9 @@ def export_single_page_pdf(
     font_name = "ResumeAgentCJK"
     bold_name = "ResumeAgentCJKBold"
     if font_name not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont(font_name, _pdf_font_path()))
-    bold_path = _pdf_font_path(bold=True)
+        pdfmetrics.registerFont(TTFont(font_name, _cjk_font()))
     if bold_name not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont(bold_name, bold_path))
+        pdfmetrics.registerFont(TTFont(bold_name, _cjk_font(bold=True)))
     width, height = A4
     margin_x, margin_y = 45, 34
     rows = _plain_lines(markdown)

@@ -55,10 +55,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/pdf":
             q = parse_qs(parsed.query)
             task_id = str((q.get("task_id") or [""])[0])
-            with TASKS_LOCK:
-                _prune_tasks_locked()
-                task = TASKS.get(task_id)
-                pdf_bytes = render_pdf(task["final_resume"]) if task and task.get("final_resume") else None
+            pdf_bytes = _pdf_bytes(task_id)
             if not pdf_bytes:
                 _json(self, {"error": "任务不存在或未生成"}, HTTPStatus.NOT_FOUND); return
             self.send_response(HTTPStatus.OK)
@@ -92,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/json":
             raise ValueError("请求必须使用 application/json")
         length = int(self.headers.get("Content-Length", 0) or 0)
-        if not length:
+        if length <= 0:
             raise ValueError("请求体不能为空")
         if length > 2_000_000:
             raise ValueError("请求体过大")
@@ -106,14 +103,10 @@ class Handler(BaseHTTPRequestHandler):
             data = self._body()
             path = urlparse(self.path).path
             if path == "/api/analyze":
-                resume, jd = str(data.get("resume", "")).strip(), str(data.get("jd", "")).strip()
-                if not resume or not jd:
-                    raise ValueError("简历和 JD 不能为空")
-                finance_flag = data.get("finance_mode")
-                finance_mode = True if finance_flag is True else None
-                result = run_python_workflow(resume, jd, job_title=data.get("job_title") or None, finance_mode=finance_mode)
+                resume, jd, job_title, finance_mode = _analysis_fields(data)
+                result = run_python_workflow(resume, jd, job_title=job_title, finance_mode=finance_mode)
                 task_id = secrets.token_urlsafe(10)
-                task = {"task_id": task_id, "status": "awaiting_confirmation", "created_at": time.monotonic(), "resume": resume, "jd": jd, "job_title": data.get("job_title") or None, **result}
+                task = {"task_id": task_id, "status": "awaiting_confirmation", "created_at": time.monotonic(), "resume": resume, "jd": jd, "job_title": job_title, **result}
                 with TASKS_LOCK:
                     _prune_tasks_locked()
                     if len(TASKS) >= MAX_TASKS:
@@ -143,10 +136,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/pdf":
                 task_id = str(data.get("task_id", ""))
-                with TASKS_LOCK:
-                    _prune_tasks_locked()
-                    task = TASKS.get(task_id)
-                    pdf_bytes = render_pdf(task["final_resume"]) if task and task.get("final_resume") else None
+                pdf_bytes = _pdf_bytes(task_id)
                 if not pdf_bytes:
                     _json(self, {"error": "任务不存在或未生成"}, HTTPStatus.NOT_FOUND); return
                 self.send_response(HTTPStatus.OK)
@@ -182,7 +172,31 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _public_task(task: dict) -> dict:
-    return {key: value for key, value in task.items() if key not in {"resume", "jd", "created_at"}}
+    hidden = {"resume", "jd", "created_at"}
+    if task.get("status") != "generated":
+        hidden.add("final_resume")
+    return {key: value for key, value in task.items() if key not in hidden}
+
+
+def _pdf_bytes(task_id: str) -> bytes | None:
+    with TASKS_LOCK:
+        _prune_tasks_locked()
+        task = TASKS.get(task_id)
+        draft = task.get("final_resume") if task and task["status"] == "generated" else None
+    return render_pdf(draft) if draft else None
+
+
+def _analysis_fields(data: dict):
+    resume, jd = data.get("resume"), data.get("jd")
+    if not all(isinstance(v, str) and v.strip() for v in (resume, jd)):
+        raise ValueError("简历和 JD 不能为空，且必须为文本")
+    title = data.get("job_title")
+    if title is not None and (not isinstance(title, str) or len(title.splitlines()) > 1):
+        raise ValueError("职位名称须为单行文本")
+    flag = data.get("finance_mode")
+    if flag is not None and not isinstance(flag, bool):
+        raise ValueError("金融模式须为布尔值")
+    return resume.strip(), jd.strip(), (title or "").strip() or None, True if flag else None
 
 
 def _require_loopback(host: str) -> None:

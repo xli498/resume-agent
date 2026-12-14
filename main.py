@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from llm_client import call_llm
-from delivery import _image_font_path
+from delivery import _cjk_font
 from finance_keywords import (
     FINANCE_CAPABILITIES,
     FINANCE_KNOWN_REQUIREMENTS,
@@ -1133,7 +1133,7 @@ def build_final_resume(
         parsed = parse_resume(resume_text)
         title = job_title.strip() if job_title and job_title.strip() else "个人简历"
         if not (job_title and job_title.strip()) and jd_text.strip():
-            title = "岗位定向简历"
+            title = (parsed.get("求职意向") or ["岗位定向简历"])[0]
             for jd_line in jd_text.splitlines():
                 candidate = re.sub(r"^\s*(岗位名称|职位名称|职位|岗位)\s*[：:]\s*", "", jd_line).strip()
                 if candidate and candidate != jd_line.strip():
@@ -1150,15 +1150,13 @@ def build_final_resume(
             accepted_by_section.setdefault(revision["section"], []).append(revision["content"])
         for section in WRITABLE_RESUME_SECTIONS:
             values = parsed.get(section, [])
-            if not values and section not in {"个人信息", "求职意向"}:
+            if section == "个人信息":
+                values = [v for v in values if v != name]
+            if section == "求职意向":
+                values = [v for v in values if v != title]
+            if not values and not accepted_by_section.get(section):
                 continue
-            lines.extend([f"## {section}", ""])
-            if values:
-                lines.extend(values)
-            elif section == "个人信息":
-                lines.append(name)
-            elif section == "求职意向":
-                lines.append(title)
+            lines.extend([f"## {section}", "", *values])
             for revision in accepted_by_section.get(section, []):
                 if revision not in values:
                     lines.append(revision)
@@ -1221,19 +1219,20 @@ def render_resume_image(
     if not photo_path.is_file():
         raise FileNotFoundError(f"找不到照片：{photo_path}")
     from PIL import Image, ImageDraw, ImageFont, ImageOps
-    font_path = _image_font_path()
-    bold_path = _image_font_path(bold=True)
+    def font(size, bold=False):
+        return ImageFont.truetype(_cjk_font(image=True, bold=bold), size)
+
     W, margin, header_h = 1600, 105, 390
     if template == "ats":
         navy, blue, ink, muted, line, white = "#202020", "#202020", "#202020", "#555555", "#CFCFCF", "#FFFFFF"
     else:
         navy, blue, ink, muted, line, white = "#102A43", "#1F6FEB", "#243B53", "#627D98", "#D9E2EC", "#FFFFFF"
-    name = ImageFont.truetype(bold_path, 62)
-    subtitle = ImageFont.truetype(font_path, 30)
-    section = ImageFont.truetype(bold_path, 34)
-    job = ImageFont.truetype(bold_path, 28)
-    body = ImageFont.truetype(font_path, 25)
-    small = ImageFont.truetype(font_path, 24)
+    name = font(62, bold=True)
+    subtitle = font(30)
+    section = font(34, bold=True)
+    job = font(28, bold=True)
+    body = font(25)
+    small = font(24)
     # 先使用可扩展画布，正文结束后再裁切，避免固定高度导致长简历截断。
     img = Image.new("RGB", (W, 12000), white)
     draw = ImageDraw.Draw(img)
