@@ -74,6 +74,14 @@ class DemoFastAPITests(unittest.TestCase):
             data = None
         return response.status_code, data
 
+    def test_export_requires_confirmation(self):
+        key = self.task_id
+        self.assertNotIn("final_resume", self.client.get("/api/tasks/" + key).json())
+        self.assertEqual(self.client.get("/api/pdf?task_id=" + key).status_code, 404)
+        self.assertEqual(self.client.post("/api/pdf", json={"task_id": key}).status_code, 404)
+        self.assertEqual(self._post("/api/analyze", {"resume": None, "jd": JD})[0], 400)
+        self.assertEqual(self._post("/api/analyze", {"resume": RESUME, "jd": JD, "job_title": 5})[0], 400)
+
     def test_health_ok(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)

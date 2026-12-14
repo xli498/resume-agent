@@ -37,7 +37,6 @@ from fastapi.responses import JSONResponse, Response
 import agent_dig
 import store
 from claim_ledger import build_interview_defense
-from pdf_export import render_pdf
 from fastapi.responses import HTMLResponse
 from resume_ui import page
 from web_app import (
@@ -45,6 +44,8 @@ from web_app import (
     TASKS_LOCK,
     _prune_tasks_locked,
     _public_task,
+    _analysis_fields,
+    _pdf_bytes,
     _require_loopback,
 )
 from workflow import apply_dig_answers, run_python_workflow
@@ -117,14 +118,10 @@ def health() -> dict:
 def analyze(payload: Any = Body(...)) -> Any:
     if not isinstance(payload, dict):
         return _bad("请求体必须是 JSON 对象")
-    resume, jd = str(payload.get("resume", "")).strip(), str(payload.get("jd", "")).strip()
-    if not resume or not jd:
-        return _bad("简历和 JD 不能为空")
-    finance_flag = payload.get("finance_mode")
-    finance_mode = True if finance_flag is True else None
     try:
+        resume, jd, job_title, finance_mode = _analysis_fields(payload)
         result = run_python_workflow(
-            resume, jd, job_title=payload.get("job_title") or None, finance_mode=finance_mode
+            resume, jd, job_title=job_title, finance_mode=finance_mode
         )
     except ValueError as exc:
         return _bad(str(exc))
@@ -135,7 +132,7 @@ def analyze(payload: Any = Body(...)) -> Any:
         "created_at": time.monotonic(),
         "resume": resume,
         "jd": jd,
-        "job_title": payload.get("job_title") or None,
+        "job_title": job_title,
         **result,
     }
     with TASKS_LOCK:
@@ -148,7 +145,7 @@ def analyze(payload: Any = Body(...)) -> Any:
         store.save_analysis,
         task_id,
         result["claims"],
-        job_title=payload.get("job_title") or None,
+        job_title=job_title,
         finance_mode=finance_mode,
     )
     return {
@@ -232,13 +229,6 @@ def generate(payload: Any = Body(...)) -> Any:
         task["status"] = "generated"
     _persist(store.update_status, task_id, "generated")
     return {"task_id": task_id, "status": task["status"], "final_resume": task["final_resume"]}
-
-
-def _pdf_bytes(task_id: str) -> bytes | None:
-    task = _get_task(task_id)
-    if task and task.get("final_resume"):
-        return render_pdf(task["final_resume"])
-    return None
 
 
 @app.post("/api/pdf")

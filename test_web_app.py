@@ -25,7 +25,8 @@ class WebAppTests(unittest.TestCase):
         headers = {} if body is None else {"Content-Type": content_type}
         connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
-        data = json.loads(response.read().decode("utf-8")) if response.getheader("Content-Type", "").startswith("application/json") else None
+        raw = response.read()
+        data = json.loads(raw.decode("utf-8")) if response.getheader("Content-Type", "").startswith("application/json") else None
         connection.close()
         return response.status, data
 
@@ -54,6 +55,19 @@ class WebAppTests(unittest.TestCase):
     def test_json_object_and_content_type_are_required(self):
         self.assertEqual(self.request("POST", "/api/analyze", ["bad"])[0], 400)
         self.assertEqual(self.request("POST", "/api/analyze", {"resume": "a", "jd": "b"}, "text/plain")[0], 400)
+
+
+    def test_confirmation_precedes_export(self):
+        data = {"resume": "张三\n工作经历\n某公司", "jd": "岗位要求：数据分析"}
+        for invalid in ({"resume": None}, {"jd": []}, {"job_title": 42}, {"finance_mode": "false"}):
+            self.assertEqual(self.request("POST", "/api/analyze", data | invalid)[0], 400)
+        _, task = self.request("POST", "/api/analyze", data)
+        key = task["task_id"]
+        self.assertNotIn("final_resume", self.request("GET", "/api/tasks/" + key)[1])
+        self.assertEqual(self.request("GET", "/api/pdf?task_id=" + key)[0], 404)
+        self.assertEqual(self.request("POST", "/api/pdf", {"task_id": key})[0], 404)
+        self.assertEqual(self.request("POST", "/api/generate", {"task_id": key})[0], 200)
+        self.assertEqual(self.request("GET", "/api/pdf?task_id=" + key)[0], 200)
 
 
 if __name__ == "__main__":
